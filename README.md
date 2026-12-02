@@ -303,11 +303,6 @@ cargo build --release # 0 警告
 
 ---
 
-## 姊妹项目
-
-- **[MonthZifang/analyze](https://github.com/MonthZifang/analyze)** — 纯 Rust（零依赖）的 Git 仓库分析 MCP，暴露 `analyze` / `repo_info` / `count_commits` / `leaderboard` / `recent_commits` / `commit_detail` / `file_changes` 等工具，并生成 7 种 SVG 报告（dashboard / leaderboard / contributors / commits / files / activity / overview）。可与此项目挂到同一个 MCP host，分别负责「代码仓库分析」与「Mindustry 游戏控制」。
-
----
 
 ## 限制
 
