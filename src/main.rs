@@ -26,36 +26,93 @@ fn main() {
     let mut host = "127.0.0.1".to_string();
     let mut port: u16 = 6567;
     let mut name = "MCPBot".to_string();
+    let mut host_cli = false;
+    let mut port_cli = false;
+    let mut name_cli = false;
     let mut config_path: Option<String> = None;
+    let mut uuid_cli: Option<String> = None;
+    let mut usid_cli: Option<String> = None;
     let mut bot_mode = false;
     let mut chat: Vec<String> = vec![];
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
-            "--host" if i + 1 < args.len() => { host = args[i + 1].clone(); i += 2; }
-            "--port" if i + 1 < args.len() => { port = args[i + 1].parse().unwrap_or(6567); i += 2; }
-            "--name" if i + 1 < args.len() => { name = args[i + 1].clone(); i += 2; }
+            "--host" if i + 1 < args.len() => { host = args[i + 1].clone(); host_cli = true; i += 2; }
+            "--port" if i + 1 < args.len() => { port = args[i + 1].parse().unwrap_or(6567); port_cli = true; i += 2; }
+            "--name" if i + 1 < args.len() => { name = args[i + 1].clone(); name_cli = true; i += 2; }
             "--config" if i + 1 < args.len() => { config_path = Some(args[i + 1].clone()); i += 2; }
+            "--uuid" if i + 1 < args.len() => { uuid_cli = Some(args[i + 1].clone()); i += 2; }
+            "--usid" if i + 1 < args.len() => { usid_cli = Some(args[i + 1].clone()); i += 2; }
             "--bot" => { bot_mode = true; i += 1; }
             "--chat" if i + 1 < args.len() => { chat.push(args[i + 1].clone()); i += 2; }
             "--help" => {
-                println!("Usage: mindustry-mcp [--host H] [--port P] [--name N] [--config F] [--bot] [--chat MSG]");
+                println!("Usage: mindustry-mcp [--host H] [--port P] [--name N] [--uuid U] [--usid S] [--config F] [--bot] [--chat MSG]");
                 return;
             }
             _ => { i += 1; }
         }
     }
 
-    if let Some(path) = config_path {
-        if let Ok(text) = std::fs::read_to_string(&path) {
-            if let Ok(v) = protocol_json_get(&text, "host") { host = v; }
-            if let Ok(v) = protocol_json_get(&text, "name") { name = v; }
-            if let Ok(v) = protocol_json_get(&text, "port") { port = v.parse().unwrap_or(port); }
+    // Config values with CLI defaults; every field can be overridden by config.json.
+    let mut locale = "zh_CN".to_string();
+    let mut uuid_override: Option<String> = None;
+    let mut usid_override: Option<String> = None;
+    let mut version_type_override: Option<String> = None;
+    let mut color: i32 = -1;
+    let mut mobile: bool = false;
+    let mut build: i32 = packet_ids::GAME_BUILD;
+    let mut mods: Vec<String> = vec![];
+
+    if let Some(path) = &config_path {
+        match std::fs::read_to_string(path) {
+            Ok(text) => {
+                if !host_cli { if let Ok(v) = protocol_json_get(&text, "host") { host = v; } }
+                if !name_cli { if let Ok(v) = protocol_json_get(&text, "name") { name = v; } }
+                if !port_cli { if let Ok(v) = protocol_json_get(&text, "port") { port = v.parse().unwrap_or(port); } }
+                if let Ok(v) = protocol_json_get(&text, "locale") { locale = v; }
+                if let Ok(v) = protocol_json_get(&text, "uuid") {
+                    if !v.trim().is_empty() { uuid_override = Some(v); }
+                }
+                if let Ok(v) = protocol_json_get(&text, "usid") {
+                    if !v.trim().is_empty() { usid_override = Some(v); }
+                }
+                if let Ok(v) = protocol_json_get(&text, "version_type") { version_type_override = Some(v); }
+                if let Ok(v) = protocol_json_get(&text, "build") { build = v.parse().unwrap_or(build); }
+                if let Ok(v) = protocol_json_get(&text, "color") { color = v.parse().unwrap_or(color); }
+                if let Ok(v) = protocol_json_get_bool(&text, "mobile") { mobile = v; }
+                mods = protocol_json_get_array(&text, "mods");
+            }
+            Err(e) => eprintln!("[config] cannot read {}: {}", path, e),
         }
     }
 
     let config = Config::new(&host, port, &name);
+    // Apply identity overrides from config.json (CLI values remain defaults).
+    // CLI flags take precedence over config.json.
+    if let Some(v) = uuid_cli { uuid_override = Some(v); }
+    if let Some(v) = usid_cli { usid_override = Some(v); }
+
+    let config = {
+        let mut c = config;
+        c.locale = locale;
+        c.build = build;
+        c.color = color;
+        c.mobile = mobile;
+        c.mods = mods;
+        if let Some(v) = version_type_override { c.version_type = v; }
+        if let Some(v) = uuid_override {
+            match client::uuid_from_string(&v) {
+                Some(u) => c.uuid = u,
+                None => eprintln!("[config] empty uuid ignored"),
+            }
+        }
+        if let Some(v) = usid_override {
+            // usid is a short base64 string; accept it verbatim if non-empty.
+            if !v.trim().is_empty() { c.usid = v.trim().to_string(); }
+        }
+        c
+    };
     let client = Arc::new(Client::new(config.clone()));
 
     if std::env::var("MD_DUMP_FRAME").is_ok() {
@@ -149,6 +206,40 @@ fn main() {
         let server = mcp::McpServer::new(client);
         server.run();
     }
+}
+
+/// Read a boolean field from a flat JSON object.
+fn protocol_json_get_bool(json: &str, key: &str) -> Result<bool, String> {
+    let needle = format!("\"{}\"", key);
+    let pos = json.find(&needle).ok_or("key not found")?;
+    let rest = &json[pos + needle.len()..];
+    let colon = rest.find(':').ok_or("colon not found")?;
+    let rest = rest[colon + 1..].trim_start();
+    if rest.starts_with("true") { Ok(true) }
+    else if rest.starts_with("false") { Ok(false) }
+    else { Err("not a boolean".into()) }
+}
+
+/// Read a string-array field from a flat JSON object (`[]` or `["a","b"]`).
+fn protocol_json_get_array(json: &str, key: &str) -> Vec<String> {
+    let needle = format!("\"{}\"", key);
+    let pos = match json.find(&needle) { Some(p) => p, None => return vec![] };
+    let rest = &json[pos + needle.len()..];
+    let colon = match rest.find(':') { Some(c) => c, None => return vec![] };
+    let rest = rest[colon + 1..].trim_start();
+    if !rest.starts_with('[') { return vec![]; }
+    let end = match rest.find(']') { Some(e) => e, None => return vec![] };
+    let inner = &rest[1..end];
+    let mut out = vec![];
+    let mut remaining = inner;
+    while let Some(q) = remaining.find('"') {
+        remaining = &remaining[q + 1..];
+        if let Some(end_q) = remaining.find('"') {
+            out.push(remaining[..end_q].to_string());
+            remaining = &remaining[end_q + 1..];
+        } else { break; }
+    }
+    out
 }
 
 fn protocol_json_get(json: &str, key: &str) -> Result<String, String> {

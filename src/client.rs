@@ -59,10 +59,20 @@ fn b64(data: &[u8]) -> String {
 }
 
 // Small Xorshift-based entropy source; enough for a game session ID.
+// Seeded once from wall-clock time on first use so separate processes get
+// different identities (a fixed seed would make every bot share one UUID).
 fn rand_u8() -> u8 {
     use std::sync::atomic::{AtomicU64, Ordering};
-    static STATE: AtomicU64 = AtomicU64::new(0x9E3779B97F4A7C15);
+    static STATE: AtomicU64 = AtomicU64::new(0);
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let seed = (now_ms() as u64)
+            ^ ((std::process::id() as u64) << 32)
+            ^ 0x9E3779B97F4A7C15;
+        STATE.store(seed, Ordering::Relaxed);
+    });
     let mut s = STATE.load(Ordering::Relaxed);
+    if s == 0 { s = 0x9E3779B97F4A7C15; }
     s ^= s << 13; s ^= s >> 7; s ^= s << 17;
     STATE.store(s, Ordering::Relaxed);
     (s >> 33) as u8
@@ -74,6 +84,44 @@ fn random_uuid() -> String {
 
 fn random_usid() -> String {
     b64(&(0..8).map(|_| rand_u8()).collect::<Vec<_>>())
+}
+
+/// Convert a user-supplied UUID string into the base64-encoded 16-byte form
+/// that ConnectPacket expects. Three input forms are accepted:
+///   1. Standard UUID: `123e4567-e89b-12d3-a456-426614174000` (hex, dashes optional)
+///   2. Already-base64 16 bytes (24 chars, e.g. from a previous `MD_DUMP_CONNECT`)
+///   3. Any other string: its UTF-8 bytes, repeated/truncated to 16 bytes
+///
+/// Returns `None` only for an empty/whitespace-only input.
+pub fn uuid_from_string(s: &str) -> Option<String> {
+    let s = s.trim();
+    if s.is_empty() { return None; }
+
+    // (1) standard UUID (32 hex digits, with or without dashes)
+    let clean: String = s.chars().filter(|c| *c != '-').collect();
+    if clean.len() == 32 && clean.chars().all(|c| c.is_ascii_hexdigit()) {
+        let mut bytes = Vec::with_capacity(16);
+        let cb = clean.as_bytes();
+        for pair in cb.chunks(2) {
+            let hex = std::str::from_utf8(pair).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+        }
+        return Some(b64(&bytes));
+    }
+
+    // (2) already base64 of exactly 16 bytes (24 chars, padded with "==")
+    if s.len() == 24 && s.ends_with("==") {
+        let payload = &s[..22];
+        if payload.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/') {
+            return Some(s.to_string());
+        }
+    }
+
+    // (3) arbitrary string -> 16 bytes (repeat then truncate)
+    let mut bytes = Vec::with_capacity(16);
+    while bytes.len() < 16 { bytes.extend_from_slice(s.as_bytes()); }
+    bytes.truncate(16);
+    Some(b64(&bytes))
 }
 
 #[derive(Debug, Clone)]

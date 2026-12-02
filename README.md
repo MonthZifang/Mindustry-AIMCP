@@ -87,6 +87,55 @@ cargo build --release
 
 ---
 
+## 配置文件（用户名 / UUID / 连接参数）
+
+所有连接参数都写在 `config.json`，命令行参数 `--host/--port/--name` 作为默认值，config.json 里出现的值会覆盖它们：
+
+```json
+{
+  "host": "192.168.0.120",
+  "port": 6568,
+  "name": "MCPBot",
+  "locale": "zh_CN",
+  "build": 160,
+  "uuid": "",
+  "usid": "",
+  "version_type": "official",
+  "color": -1,
+  "mobile": false,
+  "mods": []
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `name` | 游戏内显示的用户名（支持中文） |
+| `uuid` | 玩家 UUID，决定服务器识别的身份。留空则每次启动随机生成；三种写法见下 |
+| `usid` | 用户会话 ID（短 base64 串），留空随机生成 |
+| `version_type` / `build` | 版本标识与构建号（需与服务端兼容） |
+| `color` / `mobile` / `mods` | 玩家颜色、移动端标记、模组列表 |
+
+也可以直接用命令行覆盖（优先级高于 config.json）：
+
+```bash
+./target/release/mindustry-mcp --config config.json \
+  --name "另一个名字" --uuid "123e4567-e89b-12d3-a456-426614174000" --bot
+```
+
+**`uuid` 支持的三种格式**：
+
+1. 标准 UUID：`123e4567-e89b-12d3-a456-426614174000`（连字符可有可无，自动转成 16 字节）
+2. 已编码的 base64（24 字符，以 `==` 结尾，如之前 `MD_DUMP_CONNECT` 导出的值）
+3. 任意字符串：如 `my-custom-identity`，其 UTF-8 字节重复/截断到 16 字节（适合自定义固定身份）
+
+> 提示：留空会每次随机生成（已用时间+进程 ID 做种子，多个实例不会冲突）。想让 bot 每次以**同一身份**登录，就在 config.json 里填一个固定的 uuid。
+
+验证配置是否生效（不连服务器，直接导出 ConnectPacket）：
+```bash
+MD_DUMP_CONNECT=1 ./target/release/mindustry-mcp --config config.json
+# 输出 hex，前几个字段依次是 build / versionType / name / locale / usid / 16字节 uuid
+```
+
 ## MCP 接入配置
 
 任何 MCP host（Claude Desktop / Cline / DeepSeek Harness 等）用如下配置即可接入：
