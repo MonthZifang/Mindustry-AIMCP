@@ -1,0 +1,15 @@
+[package]
+name = "mindustry-mcp"
+version = "1.0.0"
+edition = "2021"
+description = "Headless Mindustry client + MCP stdio server (zero dependencies)"
+
+[[bin]]
+name = "mindustry-mcp"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 2
+strip = true

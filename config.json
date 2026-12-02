@@ -1,0 +1,7 @@
+{
+  "host": "192.168.0.120",
+  "port": 6568,
+  "name": "MCPBot",
+  "locale": "zh_CN",
+  "build": 160
+}

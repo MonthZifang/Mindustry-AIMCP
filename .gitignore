@@ -1,0 +1,16 @@
+# Build artifacts
+/target/
+
+# Local IDE / editor
+.vscode/
+.idea/
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Project memory (local harness state)
+.dsh-project-memory/
+
+# Keep config.json (connection params only, no secrets)
