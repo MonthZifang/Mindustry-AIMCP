@@ -244,6 +244,10 @@ pub struct WorldUnit {
     pub health: f32,
     pub shield: f32,
     pub item: Option<(u16, i32)>,
+    /// Player name (only set for class_id == Player / 12).
+    pub name: String,
+    /// Id of the unit this player is currently possessing (-1 when none).
+    pub unit_id: i32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1130,9 +1134,9 @@ fn parse_player_sync(r: &mut Reads) -> Option<WorldUnit> {
     let _color = r.i().ok()?;
     let _mouse_x = r.f().ok()?;
     let _mouse_y = r.f().ok()?;
-    let _name_present = r.b().ok()?;
-    if _name_present != 0 {
-        let _ = r.utf().ok()?;
+    let name_present = r.b().ok()?;
+    if name_present != 0 {
+        u.name = r.utf().ok()?;
     }
     let _selected_block = r.s().ok()?;
     let _selected_rot = r.i().ok()?;
@@ -1141,7 +1145,7 @@ fn parse_player_sync(r: &mut Reads) -> Option<WorldUnit> {
     let _typing = r.b().ok()?;
     // TypeIO.writeUnit: [b kind][i unit id]
     let _unit_kind = r.b().ok()?;
-    let _unit_id = r.i().ok()?;
+    u.unit_id = r.i().ok()?;
     u.x = r.f().ok()?;
     u.y = r.f().ok()?;
     Some(u)

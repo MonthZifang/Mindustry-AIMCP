@@ -16,7 +16,7 @@
 - [原理](#原理依据官方-build-160-源码)
 - [构建与运行](#构建与运行)
 - [MCP 接入配置](#mcp-接入配置)
-- [MCP 工具清单（38 个）](#mcp-工具清单38-个)
+- [MCP 工具清单（40 个）](#mcp-工具清单40-个)
 - [端到端验证](#端到端验证)
 - [故障排查：卡世界加载](#故障排查卡世界加载)
 - [协议修正记录](#协议修正记录已用-build160-jar-反编译验证)
@@ -157,7 +157,7 @@ MD_DUMP_CONNECT=1 ./target/release/mindustry-mcp --config config.json
 
 ---
 
-## MCP 工具清单（38 个）
+## MCP 工具清单（40 个）
 
 > 标注 `*` 为必填参数。所有工具返回 `content: [{type:"text", text:"<JSON>"}]`。
 
@@ -185,6 +185,7 @@ MD_DUMP_CONNECT=1 ./target/release/mindustry-mcp --config config.json
 | `query_block` | pos/x/y, timeout | 请求新鲜快照（异队建筑自动回退到世界流缓存） |
 | `get_units` | team, type_id, x, y, radius, limit | 列出单位（可过滤），**含单位身上携带的物品** |
 | `get_unit` | **\*id** | 单个单位完整状态 |
+| `get_players` | team, limit | 列出在线玩家（名字、队伍、坐标、附身单位 id） |
 
 ### 物品搬运（4）
 
@@ -203,6 +204,7 @@ MD_DUMP_CONNECT=1 ./target/release/mindustry-mcp --config config.json
 | `release_unit` | — | 脱离附身单位 |
 | `command_units` | **\*ids**, x, y, unit_target, build_target, queue, final | 编排单位：移动/攻击（坐标、单位目标、建筑目标、可入队） |
 | `set_unit_command` | **\*ids, \*command** | 指令模式 0–9（移动/维修/重建/采矿/装卸等） |
+| `mine_units` | ids, x, y | **自动采矿**：命令单位执行采矿 AI（id=4）；ids 为空则自动取本队全部单位；x/y 可指定矿区坐标 |
 | `set_unit_stance` | **\*ids, \*stance**, enable | 战斗姿态 0–7（停火/追击/巡逻/驻守等） |
 | `select_building` | unit_id, **\*build_pos** | 选择建筑控制 |
 

@@ -837,6 +837,38 @@ impl Client {
         self.send_tcp(pid, &payload).is_ok()
     }
 
+    /// Order units to autonomously mine ore. Build-160 UnitCommand ids:
+    /// 0=move 1=repair 2=rebuild 3=assist 4=mine 5=enterPayload
+    /// 6=loadUnits 7=loadBlocks 8=unloadPayload 9=loopPayload.
+    /// When `target` is given the units focus on that ore patch; otherwise
+    /// the MiningAI picks nearby ore automatically.
+    pub fn mine_units(&self, unit_ids: &[i32], target: Option<(f32, f32)>) -> bool {
+        if !self.is_connected() || unit_ids.is_empty() { return false; }
+        // Issue the mine command (id 4).
+        let cmd_ok = self.set_unit_command(unit_ids, 4);
+        // If a specific ore patch was given, command the units to move there
+        // so the mining AI has an explicit target area.
+        if let Some((x, y)) = target {
+            let move_ok = self.command_units(unit_ids, None, None, Some((x, y)), false, false);
+            cmd_ok && move_ok
+        } else {
+            cmd_ok
+        }
+    }
+
+    /// All unit ids on the local player's team, including the possessed unit.
+    pub fn player_team_unit_ids(&self) -> Vec<i32> {
+        let w = self.world();
+        let my_team = w.players.first().map(|p| p.team);
+        let mut ids: Vec<i32> = w.units.iter()
+            .filter(|u| my_team.map_or(true, |t| u.team == t))
+            .map(|u| u.id).collect();
+        if let Some(p) = w.players.first() {
+            if p.unit_id > 0 && !ids.contains(&p.unit_id) { ids.push(p.unit_id); }
+        }
+        ids
+    }
+
     /// Set combat stance for units. Ids (UnitStance order):
     /// 0=stop 1=holdFire 2=pursueTarget 3=patrol 4=ram 5=boost
     /// 6=holdPosition 7=mineAuto
